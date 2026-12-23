@@ -1,0 +1,45 @@
+# Local development and testing only. Rivtor deploys the app without Docker.
+#
+#   docker compose up -d db              # PostgreSQL alone, on localhost:55432
+#   docker compose up --build            # PostgreSQL + the app on localhost:8000
+#
+# The database credentials below belong to a throwaway local container only.
+
+name: fastfort-playground
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: playground
+      POSTGRES_PASSWORD: playground
+      POSTGRES_DB: playground
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U playground -d playground"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://playground:playground@db:5432/playground
+      APP_ENV: development
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in your shell or .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in your shell or .env}
+      PORT: "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    # Migrate, then serve: the same two commands a platform runs.
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+
+volumes:
+  pgdata:
